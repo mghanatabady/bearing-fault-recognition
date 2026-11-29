@@ -1,6 +1,6 @@
 # Bearing-Fault-Recognition
 
-Compare a 1D waveform CNN with a 2D spectrogram CNN on CWRU drive-end vibration at unseen motor loads. EDA, preprocessing, and both CNNs are implemented. Development smoke runs are complete. Full nested training and outer evaluation are pending.
+Compare a 1D waveform CNN with a 2D spectrogram CNN on CWRU drive-end vibration at unseen motor loads. EDA, preprocessing, and both CNNs are implemented. Development smoke runs are complete. Phase 04 reports completed runs and remaining coverage in the evaluation notebook.
 
 ## Setup
 
@@ -86,8 +86,33 @@ For each future outer fold, run all three inner validation fits per model, seed,
 | 1D CNN | `(4, 1, 2048)` | `(4, 4)` | 36,068 |
 | 2D CNN | `(4, 1, 129, 15)` | `(4, 4)` | 93,412 |
 
-The CPU checks verified finite losses and gradients, updated weights, recording-level probability aggregation, shared IDs, and exact checkpoint and history reproducibility for two repeats per model at seed 42. The smoke run used two windows per recording from the inner fit with 0 and 1 hp for training (40 windows) and 2 hp for validation (20 windows). These runs validate implementation mechanics. Hardware and dependency changes may affect reproducibility. The models have different parameter counts, which should be considered when interpreting future results.
+The CPU checks verified finite losses and gradients, updated weights, recording-level probability aggregation, shared IDs, and exact checkpoint and history reproducibility for two repeats per model at seed 42. The smoke run used two windows per recording from the inner fit with 0 and 1 hp for training (40 windows) and 2 hp for validation (20 windows). These runs validate implementation mechanics. Hardware and dependency changes may affect reproducibility. The 2D CNN has approximately 2.59 times as many trainable parameters as the 1D CNN. A performance difference therefore combines the input representation with a difference in model capacity.
 
 ### Planned fault-only sensitivity experiment
 
 Repeat the four outer folds using only the 36 native 12 kHz fault recordings. Keep the same recording and load assignments, window boundaries, and paired inputs. Refit normalization on the fault-only training windows for each inner fit and outer refit. Use a three-logit head with remapped inner-race, ball, and outer-race labels. Match validation, model selection, and seeds across architectures and report per-load recording-level macro-F1 across the three faults. This measures whether any relative model advantage persists when every recording has the same native acquisition rate. It does not measure normal-versus-fault performance.
+
+## Full nested experiment
+
+The predefined search uses AdamW, learning rates 0.001 and 0.0003, dropout 0.3 and 0.5, weight decay 0.0001, batch size 64, up to 50 epochs, patience 10, and seeds 42, 123 and 456. The full experiment uses unweighted shuffled training. Both architectures get 36 inner fits per held-out load. There are 288 planned inner fits and 24 planned refits.
+
+Run the same seed-42 pilot for both models on the inner split with 2 and 3 hp for training and 1 hp for validation. The pilot uses learning rate 0.001 and dropout 0.3. The runner preserves these fits as part of the scheduled search when the settings and execution environment match.
+
+```powershell
+.\.venv\Scripts\python.exe experiment.py pilot
+.\.venv\Scripts\python.exe experiment.py run
+.\.venv\Scripts\python.exe evaluation.py
+```
+
+The runner detects CUDA when supported by the active PyTorch installation. Run `experiment.py --help` for device, CPU thread, worker, output directory, and grid options. GPU execution uses one worker. CPU execution can use multiple worker processes with a fixed thread count per process. Use distinct output directories for different PyTorch builds, devices, or settings. `--max-new-runs` stops after the requested number of additional complete fits. A subsequent `run` with the same settings skips finished fits and starts any interrupted fit again from its initial seed. Run one coordinator per output directory.
+
+For each architecture and outer load, select the candidate with the highest mean of its nine best inner recording macro-F1 values (three folds × three seeds). Ties favor lower learning rate and then lower dropout. For each seed, the duration of the outer refit is the median of that seed's three best inner epochs. The runner fits from scratch with the stored training-only outer normalization, then loads the outer test partition after the fixed-duration fit and checkpoint write. Outer results never enter candidate or epoch selection.
+
+The run directory stores settings, device information, Git commit and input/source fingerprints in `experiment.json`. It also stores per-fold selections, checkpoints, epoch histories, wall time, sampled process memory, per-level test metrics and predictions. Inference latency measures warmed-up, batched model forward passes without data loading or probability aggregation. CPU worker concurrency can affect timing. Default output is `results/runs/nested/`, which is ignored by Git.
+
+[05_Evaluation](notebooks/05_Evaluation.ipynb) and `evaluation.py` generate CSV comparison tables and figures under the run's `report/` directory. The coverage table shows which runs exist. The by-load summary reports means and sample SD across seeds. The across-load summary reports the mean and sample SD of the complete load means. Seed repeats reuse recordings and overlapping windows are correlated. Window-level metrics are descriptive. The outer folds assess unseen load on the same test setup and do not establish transfer to new motors or bearing specimens. Native acquisition rate remains confounded with class. The fault-only sensitivity experiment remains planned.
+
+```powershell
+.\.venv\Scripts\python.exe validate_cnns.py
+.\.venv\Scripts\python.exe validate_experiment.py
+```
