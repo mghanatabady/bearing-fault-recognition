@@ -1,0 +1,17 @@
+# Local Python environment and caches
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Downloaded recordings and generated datasets
+/data/raw/
+/data/processed/*
+!/data/processed/.gitkeep
+
+# Model checkpoints and per-run artifacts
+/models/**/*.pt
+/models/**/*.pth
+/models/**/*.ckpt
+/results/runs/
