@@ -1,6 +1,6 @@
 # Bearing-Fault-Recognition
 
-Compare a 1D waveform CNN with a 2D spectrogram CNN on CWRU drive-end vibration at unseen motor loads. EDA and preprocessing are implemented. CNN implementation and training are pending.
+Compare a 1D waveform CNN with a 2D spectrogram CNN on CWRU drive-end vibration at unseen motor loads. EDA, preprocessing, and both CNNs are implemented. Development smoke runs are complete. Full nested training and outer evaluation are pending.
 
 ## Setup
 
@@ -54,3 +54,40 @@ metadata, waveform, spectrogram = load_partition("test_3hp/val_2hp", "train")
 ## Limitations
 
 The labels describe seeded faults on one test rig. Fault configurations recur across loads, so the experiment estimates transfer across load on this setup. There is only one normal recording per held-out load and overlapping windows from a recording are correlated. Use recording-level macro-F1 as the primary comparison metric. Native sample rate is confounded with class in this subset. Resampling harmonizes the frequency grid, but acquisition and filter differences may still leave class cues. [CWRU experiment overview](https://engineering.case.edu/bearingdatacenter/welcome)
+
+## CNN development
+
+[03_CNN_1D](notebooks/03_CNN_1D.ipynb) and [04_CNN_2D](notebooks/04_CNN_2D.ipynb) demonstrate both models on the same inner split. Both models use three convolutional blocks with 32, 64 and 128 channels, batch normalization, ReLU, max pooling, global average pooling, dropout and a four-logit classifier. The 2D max-pooling stages leave three time frames before global pooling.
+
+Run the preprocessing checks and CNN technical validation from the project root.
+
+```powershell
+.\.venv\Scripts\python.exe preprocess.py
+.\.venv\Scripts\python.exe validate_cnns.py
+```
+
+Use `fit_inner` for development. Each run needs a fresh output directory. The best checkpoint and JSON training history can be stored under the ignored `results/runs/` directory.
+
+```python
+from training import TrainingConfig, fit_inner
+
+config = TrainingConfig(seed=42, balance="recording")
+result = fit_inner("test_3hp/val_2hp", "1d", "results/runs/1d-test3-val2-seed42", config)
+```
+
+Defaults are AdamW, learning rate 0.001, batch size 64, up to 50 epochs, early stopping patience 10, and dropout 0.3. Balancing modes are `none`, inverse training-window class frequency (`class`), or equal expected draw probability per training recording (`recording`). The loader reuses the preprocessing partition and its normalization statistics. Validation uses all windows in a full run. It averages window probabilities by recording and selects the first epoch with the highest recording-level macro-F1.
+
+For each future outer fold, run all three inner validation fits per model, seed, and candidate configuration. Select configurations using inner recording-level macro-F1. For the selected configuration and seed, `outer_refit_epochs` takes the median of the three best inner epochs. Reinitialize the model, apply the existing outer-refit training statistics, and train for that fixed duration on all three source loads. Score the outer test recordings only after that fit. The current training entry point accepts only inner fit IDs.
+
+### Technical validation results
+
+| Model | Input | Logits | Trainable parameters |
+| --- | --- | --- | ---: |
+| 1D CNN | `(4, 1, 2048)` | `(4, 4)` | 36,068 |
+| 2D CNN | `(4, 1, 129, 15)` | `(4, 4)` | 93,412 |
+
+The CPU checks verified finite losses and gradients, updated weights, recording-level probability aggregation, shared IDs, and exact checkpoint and history reproducibility for two repeats per model at seed 42. The smoke run used two windows per recording from the inner fit with 0 and 1 hp for training (40 windows) and 2 hp for validation (20 windows). These runs validate implementation mechanics. Hardware and dependency changes may affect reproducibility. The models have different parameter counts, which should be considered when interpreting future results.
+
+### Planned fault-only sensitivity experiment
+
+Repeat the four outer folds using only the 36 native 12 kHz fault recordings. Keep the same recording and load assignments, window boundaries, and paired inputs. Refit normalization on the fault-only training windows for each inner fit and outer refit. Use a three-logit head with remapped inner-race, ball, and outer-race labels. Match validation, model selection, and seeds across architectures and report per-load recording-level macro-F1 across the three faults. This measures whether any relative model advantage persists when every recording has the same native acquisition rate. It does not measure normal-versus-fault performance.
