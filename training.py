@@ -7,6 +7,7 @@ from pathlib import Path
 import random
 import re
 from statistics import median
+from time import perf_counter
 
 import numpy as np
 import pandas as pd
@@ -17,7 +18,7 @@ from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
 from cwru import CLASSES, LOADS, require
 from models.cnn import SpectrogramCNN, WaveformCNN
-from preprocess import FRAMES, FREQUENCIES, WINDOW, load_partition
+from preprocess import FRAMES, FREQUENCIES, OUTPUT, WINDOW, load_partition
 
 MODELS = {"1d": WaveformCNN, "2d": SpectrogramCNN}
 LABELS = list(CLASSES.values())
@@ -27,6 +28,7 @@ INNER_FIT = re.compile(r"test_([0-3])hp/val_([0-3])hp")
 @dataclass(frozen=True)
 class TrainingConfig:
     learning_rate: float = 0.001
+    weight_decay: float = 0.0001
     batch_size: int = 64
     max_epochs: int = 50
     patience: int = 10
@@ -73,6 +75,10 @@ def development_data(fit_id, modality, windows_per_recording=None):
         require(set(meta["motor_load_hp"]) == expected, f"{fit_id}: unexpected {partition} loads")
         require(set(meta["class_label"]) == set(LABELS), f"{fit_id}: missing class in {partition}")
         require(meta["window_id"].is_unique, f"{fit_id}: duplicate {partition} window")
+        if partition == "train":
+            stats = json.loads((OUTPUT / "normalization.json").read_text(encoding="utf-8"))[fit_id]
+            require(set(stats["training_recording_ids"]) == set(meta["recording_id"])
+                    and stats["training_windows"] == len(meta), "Inner normalization provenance mismatch")
         features = waveform if modality == "1d" else spectrogram
         shape = (WINDOW,) if modality == "1d" else (FREQUENCIES, FRAMES)
         require(features.shape == (len(meta), *shape), f"{fit_id}: invalid {modality} inputs")
@@ -124,7 +130,7 @@ def evaluate(model, loader, device):
     probabilities, labels, records, windows = [], [], [], []
     loss = 0.0
     for features, target, recording_ids, window_ids in loader:
-        logits = model(features.to(device))
+        logits = model(to_device(features, device))
         loss += nn.functional.cross_entropy(logits, target.to(device), reduction="sum").item()
         probabilities.append(logits.softmax(dim=1).cpu().numpy())
         labels.extend(target.tolist())
@@ -138,38 +144,59 @@ def evaluate(model, loader, device):
     return loss / len(loader.dataset), float(score)
 
 
-def fit_inner(fit_id, modality, output_dir, config=TrainingConfig(), device=None):
+def build_model(modality, dropout, device):
+    model = MODELS[modality](dropout).to(device)
+    return model.to(memory_format=torch.channels_last) if modality == "2d" else model
+
+
+def to_device(features, device):
+    if features.ndim == 4:
+        return features.to(device, memory_format=torch.channels_last)
+    return features.to(device)
+
+
+def train_epoch(model, loader, optimizer, device, weights=None):
+    model.train()
+    criterion = nn.CrossEntropyLoss(weight=weights, reduction="sum")
+    total_loss, total_weight = 0.0, 0.0
+    for features, target, _, _ in loader:
+        features, target = to_device(features, device), target.to(device)
+        optimizer.zero_grad(set_to_none=True)
+        loss_sum = criterion(model(features), target)
+        denominator = len(target) if weights is None else weights[target].sum()
+        loss = loss_sum / denominator
+        require(bool(torch.isfinite(loss)), "Non-finite training loss")
+        loss.backward()
+        optimizer.step()
+        total_loss += loss_sum.item()
+        total_weight += float(denominator)
+    return total_loss / total_weight
+
+
+def fit_inner(fit_id, modality, output_dir, config=TrainingConfig(), device=None, *, timing=False):
     require(config.max_epochs >= 1 and config.patience >= 1 and config.batch_size >= 1
-            and config.learning_rate > 0, "Invalid training configuration")
+            and config.learning_rate > 0 and config.weight_decay >= 0, "Invalid training configuration")
     configure_seed(config.seed)
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     train, validation = development_data(fit_id, modality, config.windows_per_recording)
     loader, weights = training_loader(train, config, device)
     validation_loader = DataLoader(validation, batch_size=config.batch_size)
-    model = MODELS[modality](config.dropout).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate)
-    criterion = nn.CrossEntropyLoss(weight=weights, reduction="sum")
+    model = build_model(modality, config.dropout, device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=False)
     history = []
     best_score, best_epoch = -1.0, 0
     for epoch in range(1, config.max_epochs + 1):
-        model.train()
-        total_loss, total_weight = 0.0, 0.0
-        for features, target, _, _ in loader:
-            features, target = features.to(device), target.to(device)
-            optimizer.zero_grad(set_to_none=True)
-            loss_sum = criterion(model(features), target)
-            denominator = len(target) if weights is None else weights[target].sum()
-            loss = loss_sum / denominator
-            require(bool(torch.isfinite(loss)), "Non-finite training loss")
-            loss.backward()
-            optimizer.step()
-            total_loss += loss_sum.item()
-            total_weight += float(denominator)
+        start = perf_counter()
+        train_loss = train_epoch(model, loader, optimizer, device, weights)
+        train_seconds = perf_counter() - start
         val_loss, score = evaluate(model, validation_loader, device)
-        history.append({"epoch": epoch, "train_loss": total_loss / total_weight,
-                        "validation_loss": val_loss, "validation_recording_macro_f1": score})
+        row = {"epoch": epoch, "train_loss": train_loss,
+               "validation_loss": val_loss, "validation_recording_macro_f1": score}
+        if timing:
+            row.update(train_seconds=train_seconds, validation_seconds=perf_counter() - start - train_seconds)
+        history.append(row)
         if score > best_score:
             best_epoch, best_score = epoch, score
             torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
