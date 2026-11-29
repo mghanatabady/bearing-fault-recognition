@@ -42,6 +42,22 @@ An isolated PyTorch 2.6.0+cu124 environment runs on the NVIDIA GeForce RTX 4060 
 | Sampled peak process RSS (MiB) | 1,177 | 1,236 |
 | Peak allocated CUDA memory (MiB) | 147 | 144 |
 
+### Completed held-out load
+
+The CUDA run completed **72 of 288 inner fits** and **6 of 24 outer refits**, covering 0 hp with all three seeds.
+The timed training epochs total 13.27 minutes. The summed serial fit wall time, including validation and inference, is 17.00 minutes.
+At that rate, the three remaining loads would take about 51 additional minutes. This estimate depends on the number of epochs selected by validation.
+
+| Model | Learning rate | Dropout | Refit epochs (seeds 42, 123, 456) | Recording macro-F1 mean ± seed SD | Window macro-F1 mean ± seed SD |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 1D CNN | 0.0003 | 0.3 | 3, 3, 3 | 0.9187 ± 0.1409 | 0.8625 ± 0.1466 |
+| 2D CNN | 0.0003 | 0.3 | 5, 3, 4 | 0.9173 ± 0.0813 | 0.8997 ± 0.0473 |
+
+The mean and sample SD above describe seed variation on the same 10 recordings. Variation across held-out loads requires additional completed folds.
+The CUDA report includes the confusion matrices, per-class metrics, latency and refit time. Each refit exported predictions for 10 recordings and 1,116 windows.
+The 1D seed-42 forward latency was 0.217 ms/window, versus 0.027–0.038 ms/window in its other two seeds. Treat latency comparisons from this one fold as preliminary.
+All 78 CUDA checkpoints were loaded and checked. The outer metrics and probability aggregation were independently recomputed from the six saved prediction pairs.
+
 Resume the CUDA sweep from the project root.
 
 ```powershell
@@ -54,4 +70,4 @@ Resume the CUDA sweep from the project root.
 - The existing leakage and alignment checks passed for 40 recordings, 4,643 paired windows, 12 inner splits, and four planned outer refits.
 - CNN shapes, finite gradients, weight updates, recording aggregation, and fixed-seed CPU repeatability passed.
 - All three experiment integration checks passed. The outer test path and report generation were exercised with isolated synthetic fixtures.
-- The evaluation notebook executed using the actual runs and generated pilot learning curves and a complexity and timing comparison. Outer plots require completed outer fits.
+- The evaluation notebook executed using the actual CUDA results and generated seven figures, including the pilot and selected learning curves, 0 hp results, confusion matrices, per-class F1, and model cost.
