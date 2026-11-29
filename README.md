@@ -1,6 +1,6 @@
 # Bearing-Fault-Recognition
 
-Compare a 1D waveform CNN with a 2D spectrogram CNN on CWRU drive-end vibration at unseen motor loads. EDA, preprocessing, and both CNNs are implemented. Development smoke runs are complete. Phase 04 reports completed runs and remaining coverage in the evaluation notebook.
+Compare a 1D waveform CNN with a 2D spectrogram CNN on CWRU drive-end vibration at unseen motor loads. EDA, preprocessing, and both CNNs are implemented. Development smoke runs are complete. Phase 04 completed all four held-out load folds on CUDA. The evaluation notebook summarizes the completed results.
 
 ## Setup
 

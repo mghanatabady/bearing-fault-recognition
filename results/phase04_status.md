@@ -42,26 +42,45 @@ An isolated PyTorch 2.6.0+cu124 environment runs on the NVIDIA GeForce RTX 4060 
 | Sampled peak process RSS (MiB) | 1,177 | 1,236 |
 | Peak allocated CUDA memory (MiB) | 147 | 144 |
 
-### Completed held-out load
+### Completed nested experiment
 
-The CUDA run completed **72 of 288 inner fits** and **6 of 24 outer refits**, covering 0 hp with all three seeds.
-The timed training epochs total 13.27 minutes. The summed serial fit wall time, including validation and inference, is 17.00 minutes.
-At that rate, the three remaining loads would take about 51 additional minutes. This estimate depends on the number of epochs selected by validation.
+All **288 inner fits and 24 outer refits** completed on CUDA. The resume reused the 72 inner fits and six refits from the 0 hp fold.
+The resumed segment took about 63.05 minutes from log creation to the last finished fit. Across the full CUDA experiment, training epochs total 62.27 minutes and serial fit wall time totals 79.73 minutes.
 
-| Model | Learning rate | Dropout | Refit epochs (seeds 42, 123, 456) | Recording macro-F1 mean ± seed SD | Window macro-F1 mean ± seed SD |
-| --- | ---: | ---: | --- | ---: | ---: |
-| 1D CNN | 0.0003 | 0.3 | 3, 3, 3 | 0.9187 ± 0.1409 | 0.8625 ± 0.1466 |
-| 2D CNN | 0.0003 | 0.3 | 5, 3, 4 | 0.9173 ± 0.0813 | 0.8997 ± 0.0473 |
+| Held-out load | 1D recording macro-F1 | 2D recording macro-F1 | 1D window macro-F1 | 2D window macro-F1 | Paired recording macro-F1 (2D minus 1D) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 hp | 0.9187 ± 0.1409 | 0.9173 ± 0.0813 | 0.8625 ± 0.1466 | 0.8997 ± 0.0473 | -0.0014 ± 0.2160 |
+| 1 hp | 1.0000 ± 0.0000 | 0.9714 ± 0.0495 | 0.9893 ± 0.0185 | 0.9654 ± 0.0500 | -0.0286 ± 0.0495 |
+| 2 hp | 1.0000 ± 0.0000 | 1.0000 ± 0.0000 | 1.0000 ± 0.0000 | 0.9950 ± 0.0058 | 0.0000 ± 0.0000 |
+| 3 hp | 0.9714 ± 0.0495 | 1.0000 ± 0.0000 | 0.9415 ± 0.0259 | 0.9941 ± 0.0072 | 0.0286 ± 0.0495 |
 
-The mean and sample SD above describe seed variation on the same 10 recordings. Variation across held-out loads requires additional completed folds.
-The CUDA report includes the confusion matrices, per-class metrics, latency and refit time. Each refit exported predictions for 10 recordings and 1,116 windows.
-The 1D seed-42 forward latency was 0.217 ms/window, versus 0.027–0.038 ms/window in its other two seeds. Treat latency comparisons from this one fold as preliminary.
-All 78 CUDA checkpoints were loaded and checked. The outer metrics and probability aggregation were independently recomputed from the six saved prediction pairs.
+Each row gives the mean and sample SD over the three seeds. Seeds reuse the same 10 recordings per load. Window metrics are descriptive because windows overlap.
 
-Resume the CUDA sweep from the project root.
+| Model | Recording macro-F1 | Window macro-F1 | Recording accuracy | Recording balanced accuracy |
+| --- | ---: | ---: | ---: | ---: |
+| 1D CNN | 0.9725 ± 0.0384 | 0.9483 ± 0.0626 | 0.9750 ± 0.0319 | 0.9792 ± 0.0266 |
+| 2D CNN | 0.9722 ± 0.0390 | 0.9636 ± 0.0447 | 0.9667 ± 0.0471 | 0.9722 ± 0.0393 |
+
+The second table shows the mean and sample SD across the four load means, with equal weight per load.
+The paired recording difference across loads was -0.0003 ± 0.0233 and the paired window difference was 0.0153 ± 0.0357. The paired results are descriptive.
+
+| Model | Parameters | Median refit training time (s) | Median forward time per 64-window batch (ms) | Q1–Q3 of checkpoint medians (ms) | Median within-checkpoint IQR (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1D CNN | 36,068 | 3.642 | 0.744 | 0.695–1.115 | 0.074 |
+| 2D CNN | 93,412 | 8.072 | 0.855 | 0.686–1.080 | 0.086 |
+
+The 2D CNN has 2.59 times as many trainable parameters as the 1D CNN. Latency uses ten warm-ups and 30 synchronized, forward-only measurements per checkpoint. It excludes feature computation and transfer.
+
+The audit verified 312 checkpoints, 24 window and recording prediction-file pairs, 240 recording predictions and 27,858 window predictions. It independently reproduced all outer metrics and checked fold selection and refit durations.
+
+The full CUDA report is under `results/runs/nested-cuda/report/`. It includes per-class metrics and confusion matrices at both levels, per-seed scores, selected hyperparameters and refit epochs, and latency repetitions. CPU experiments remain in a separate directory.
+
+The normal recordings were acquired at 48 kHz and the fault recordings at 12 kHz. Resampling may leave acquisition cues associated with class. These folds measure transfer to unseen loads on the CWRU test rig. Transfer to entirely new motors or bearing specimens remains untested.
+
+Verify the completed CUDA run without retraining, then regenerate the report from the project root.
 
 ```powershell
-.\.venv\cuda\Scripts\python.exe experiment.py run --device cuda --output results/runs/nested-cuda --threads 2
+.\.venv\cuda\Scripts\python.exe experiment.py run --device cuda --output results/runs/nested-cuda --threads 2 --max-new-runs 0
 .\.venv\Scripts\python.exe evaluation.py --output results/runs/nested-cuda
 ```
 
@@ -69,5 +88,5 @@ Resume the CUDA sweep from the project root.
 
 - The existing leakage and alignment checks passed for 40 recordings, 4,643 paired windows, 12 inner splits, and four planned outer refits.
 - CNN shapes, finite gradients, weight updates, recording aggregation, and fixed-seed CPU repeatability passed.
-- All three experiment integration checks passed. The outer test path and report generation were exercised with isolated synthetic fixtures.
-- The evaluation notebook executed using the actual CUDA results and generated seven figures, including the pilot and selected learning curves, 0 hp results, confusion matrices, per-class F1, and model cost.
+- All four experiment integration checks passed. The outer test path and report generation were exercised with isolated synthetic fixtures.
+- The evaluation notebook executed using the actual CUDA results and generated eleven figures, including the pilot and selected learning curves, results across all four loads, confusion matrices, per-class F1, paired differences, and model cost.
