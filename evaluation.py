@@ -90,6 +90,76 @@ def tables(root, experiment, inner, outer):
     return results
 
 
+def paired_tables(metrics, seeds):
+    index = ["load_hp", "seed", "level"]
+    pairs = metrics.pivot(index=index, columns="model", values=METRICS)
+    if not set(MODELS) <= set(pairs.columns.get_level_values("model")):
+        return {}
+    differences = (pairs.xs("2d", axis=1, level="model") - pairs.xs("1d", axis=1, level="model")).dropna()
+    if differences.empty:
+        return {}
+    differences = differences.add_suffix("_2d_minus_1d").reset_index()
+    columns = [f"{metric}_2d_minus_1d" for metric in METRICS]
+    group = differences.groupby(["level", "load_hp"])
+    means = group[columns].mean()
+    by_load = means.add_suffix("_seed_mean").join(group[columns].std().add_suffix("_seed_sd"))
+    by_load["paired_seeds"] = group.size()
+    complete = means.loc[by_load["paired_seeds"].eq(len(seeds))]
+    by_level = complete.groupby("level")
+    across = by_level.mean().add_suffix("_load_mean").join(by_level.std().add_suffix("_load_sd"))
+    across["complete_loads"] = by_level.size()
+    return {"paired_per_seed": differences, "paired_by_load": by_load.reset_index(),
+            "paired_across_loads": across.reset_index()}
+
+
+def detailed_tables(root, outer, results, settings):
+    if not outer:
+        return {}
+    extra = paired_tables(results["outer_metrics"], settings["seeds"])
+    confusion = []
+    for run in outer:
+        for level in ("recording", "window"):
+            for (i, j), count in np.ndenumerate(run[level]["confusion_matrix"]):
+                confusion.append(dict(describe_run(run), level=level,
+                                      actual=CLASSES_IN_ORDER[i], predicted=CLASSES_IN_ORDER[j], count=count))
+    extra["outer_confusion"] = pd.DataFrame(confusion)
+    extra["per_class_by_load"] = (
+        results["outer_per_class"].groupby(["model", "level", "load_hp", "label"])[["precision", "recall", "f1"]]
+        .agg(["mean", "std"]).pipe(lambda frame: frame.set_axis(
+            [f"{name}_seed_{stat}" for name, stat in frame.columns], axis=1)).reset_index()
+    )
+    path = root / "report/latency_repetitions.csv"
+    if path.is_file():
+        samples = pd.read_csv(path)
+        by_fit = samples.groupby(["model", "load_hp", "seed", "batch_size"])["milliseconds_per_batch"]
+        extra["latency_by_fit"] = by_fit.agg(
+            repetitions="count", median_ms="median", q1_ms=lambda x: x.quantile(0.25), q3_ms=lambda x: x.quantile(0.75),
+        ).reset_index()
+        # Keep within-checkpoint jitter and variation across checkpoints distinct.
+        fits = extra["latency_by_fit"].assign(iqr_ms=lambda x: x.q3_ms - x.q1_ms)
+        summary = fits.groupby("model").agg(
+            checkpoints=("median_ms", "count"), median_batch_ms=("median_ms", "median"),
+            q1_batch_ms=("median_ms", lambda x: x.quantile(0.25)),
+            q3_batch_ms=("median_ms", lambda x: x.quantile(0.75)),
+            median_within_checkpoint_iqr_ms=("iqr_ms", "median"), batch_size=("batch_size", "first"),
+        )
+        summary["median_window_ms"] = summary["median_batch_ms"] / summary["batch_size"]
+        extra["latency_summary"] = summary.reset_index()
+    return extra
+
+
+def paired_figure(table):
+    fig, ax = plt.subplots(layout="constrained")
+    for level, group in table.groupby("level"):
+        ax.errorbar(group.load_hp, group.macro_f1_2d_minus_1d_seed_mean,
+                    yerr=group.macro_f1_2d_minus_1d_seed_sd, marker="o", capsize=4, label=level)
+    ax.axhline(0, color="gray", linewidth=1)
+    ax.set(xlabel="Held-out load (hp)", ylabel="Macro-F1 difference (2D minus 1D)",
+           title="Paired seed means and sample SD", xticks=range(4))
+    ax.legend()
+    return fig
+
+
 def curves(inner, experiment):
     """Use the same prespecified pilot fit for both learning-curve plots."""
     seed = experiment["settings"]["seeds"][0]
@@ -206,7 +276,13 @@ def cost_figure(tables, pilot):
     if not tables["outer_cost"].empty:
         costs = tables["outer_cost"].groupby("model")
         costs["training_seconds"].mean().plot.bar(ax=axes[1], rot=0, title="Mean outer refit time (s)")
-        costs["milliseconds_per_window"].mean().plot.bar(ax=axes[2], rot=0, title="Mean batched forward ms/window")
+        if "latency_summary" in tables:
+            latency = tables["latency_summary"].set_index("model")
+            center = latency["median_batch_ms"]
+            spread = np.vstack([center-latency["q1_batch_ms"], latency["q3_batch_ms"]-center])
+            center.plot.bar(ax=axes[2], yerr=spread, capsize=4, rot=0, title="Forward ms/batch · median and IQR")
+        else:
+            costs["milliseconds_per_window"].mean().plot.bar(ax=axes[2], rot=0, title="Original forward ms/window")
     elif pilot:
         times = pd.Series({row["task"]["modality"]: row["mean_train_seconds"] for row in pilot["results"]})
         times.plot.bar(ax=axes[1], rot=0, title="Pilot train seconds per epoch")
@@ -218,10 +294,13 @@ def cost_figure(tables, pilot):
 def generate(root):
     experiment, inner, outer = collect(root)
     results = tables(root, experiment, inner, outer)
+    results.update(detailed_tables(root, outer, results, experiment["settings"]))
     pilot_path = root / "pilot.json"
     pilot = read_json(pilot_path) if pilot_path.exists() else None
     figures = curves(inner, experiment) | selected_curves(root, inner, outer, experiment) | outer_figures(results, outer)
     figures["model_cost"] = cost_figure(results, pilot)
+    if "paired_by_load" in results:
+        figures["paired_macro_f1"] = paired_figure(results["paired_by_load"])
     output = root / "report"
     output.mkdir(exist_ok=True)
     for name, frame in results.items():

@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from evaluation import generate
+from audit_cuda import compare_metrics, independent_metrics
+from evaluation import METRICS, generate, paired_tables
 from experiment import classification_metrics, completed, inner_tasks, refit_tasks, run_task, select_configuration, write_json
 from training import TrainingConfig
 
@@ -51,6 +52,22 @@ class ExperimentChecks(unittest.TestCase):
         self.assertAlmostEqual(result["macro_f1"], 0.1)
         self.assertEqual(np.asarray(result["confusion_matrix"]).shape, (4, 4))
         self.assertEqual(result["per_class"]["outer_race"]["recall"], 0)
+        compare_metrics(independent_metrics(frame["class_label"], frame["prediction"]), result)
+
+    def test_paired_scores_use_complete_loads_for_load_variation(self):
+        rows = [
+            dict(model=model, load_hp=load, level="recording", seed=seed, **dict.fromkeys(METRICS, value))
+            for model, load, seed, value in [
+                ("1d", 0, 42, 0.2), ("2d", 0, 42, 0.4), ("1d", 0, 123, 0.5), ("2d", 0, 123, 0.6),
+                ("1d", 1, 42, 0.5), ("2d", 1, 42, 0.2), ("1d", 1, 123, 0.4),
+            ]
+        ]
+        tables = paired_tables(pd.DataFrame(rows), [42, 123])
+        self.assertEqual(len(tables["paired_per_seed"]), 3)
+        self.assertEqual(tables["paired_by_load"]["paired_seeds"].tolist(), [2, 1])
+        summary = tables["paired_across_loads"].iloc[0]
+        self.assertAlmostEqual(summary["macro_f1_2d_minus_1d_load_mean"], 0.15)
+        self.assertEqual(summary["complete_loads"], 1)
 
     def test_synthetic_refit_resume_and_evaluation(self):
         # Use synthetic arrays to exercise serialization, metrics, and held-out evaluation order.

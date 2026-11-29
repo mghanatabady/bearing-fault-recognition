@@ -118,3 +118,19 @@ The run directory stores settings, device information, Git commit and input/sour
 .\.venv\Scripts\python.exe validate_cnns.py
 .\.venv\Scripts\python.exe validate_experiment.py
 ```
+
+### Independent CUDA audit and latency
+
+Once the CUDA sweep finishes, run the independent audit and repeat latency measurements with the CUDA runner idle.
+
+```powershell
+.\.venv\Scripts\python.exe audit_cuda.py audit
+.\.venv\cuda\Scripts\python.exe audit_cuda.py latency
+.\.venv\Scripts\python.exe evaluation.py --output results/runs/nested-cuda
+```
+
+The audit checks all 312 checkpoints, the complete candidate and seed grid, selection decisions, refit durations, recording isolation, normalization provenance, and the prediction files. It pools window probabilities to rebuild recording predictions and derives every outer metric from a fixed-label confusion matrix. The independent results and the audit receipt are saved alongside the report.
+
+The latency repeat uses ten warm-up passes and 30 synchronized measurements per checkpoint at batch size 64. It uses paired, full test batches already on the GPU and alternates the architecture order between repetitions. Timings cover model forward execution, including synchronization overhead. They exclude feature computation, data transfer and recording aggregation. The report gives each checkpoint's median and interquartile range, plus the median and interquartile range across checkpoint medians for each architecture. These repeated measurements supersede the latency observed during refits.
+
+Paired tables show 2D minus 1D at each matched outer load and seed. Seed SD is computed within a load. Load SD is computed over load means. Neither repeated seed predictions nor overlapping windows increase the count of independent recordings.
