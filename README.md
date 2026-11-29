@@ -94,6 +94,8 @@ Repeat the four outer folds using only the 36 native 12 kHz fault recordings. Ke
 
 ## Full nested experiment
 
+See the [Phase 04 run status](results/phase04_status.md) for measured timing, tested coverage, and resume commands.
+
 The predefined search uses AdamW, learning rates 0.001 and 0.0003, dropout 0.3 and 0.5, weight decay 0.0001, batch size 64, up to 50 epochs, patience 10, and seeds 42, 123 and 456. The full experiment uses unweighted shuffled training. Both architectures get 36 inner fits per held-out load. There are 288 planned inner fits and 24 planned refits.
 
 Run the same seed-42 pilot for both models on the inner split with 2 and 3 hp for training and 1 hp for validation. The pilot uses learning rate 0.001 and dropout 0.3. The runner preserves these fits as part of the scheduled search when the settings and execution environment match.
@@ -110,7 +112,7 @@ For each architecture and outer load, select the candidate with the highest mean
 
 The run directory stores settings, device information, Git commit and input/source fingerprints in `experiment.json`. It also stores per-fold selections, checkpoints, epoch histories, wall time, sampled process memory, per-level test metrics and predictions. Inference latency measures warmed-up, batched model forward passes without data loading or probability aggregation. CPU worker concurrency can affect timing. Default output is `results/runs/nested/`, which is ignored by Git.
 
-[05_Evaluation](notebooks/05_Evaluation.ipynb) and `evaluation.py` generate CSV comparison tables and figures under the run's `report/` directory. The coverage table shows which runs exist. The by-load summary reports means and sample SD across seeds. The across-load summary reports the mean and sample SD of the complete load means. Seed repeats reuse recordings and overlapping windows are correlated. Window-level metrics are descriptive. The outer folds assess unseen load on the same test setup and do not establish transfer to new motors or bearing specimens. Native acquisition rate remains confounded with class. The fault-only sensitivity experiment remains planned.
+[05_Evaluation](notebooks/05_Evaluation.ipynb) and `evaluation.py` generate CSV comparison tables and figures under the run's `report/` directory. The notebook opens the CUDA experiment if its pilot exists locally. Set `CWRU_RUN_DIR` before launching Jupyter to choose another run directory. The coverage table shows which runs exist. The by-load summary reports means and sample SD across seeds. The across-load summary reports the mean and sample SD of the complete load means. Seed repeats reuse recordings and overlapping windows are correlated. Window-level metrics are descriptive. The outer folds assess unseen load on the same test setup and do not establish transfer to new motors or bearing specimens. Native acquisition rate remains confounded with class. The fault-only sensitivity experiment remains planned.
 
 ```powershell
 .\.venv\Scripts\python.exe validate_cnns.py
