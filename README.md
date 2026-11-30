@@ -88,7 +88,7 @@ For each future outer fold, run all three inner validation fits per model, seed,
 
 The CPU checks verified finite losses and gradients, updated weights, recording-level probability aggregation, shared IDs, and exact checkpoint and history reproducibility for two repeats per model at seed 42. The smoke run used two windows per recording from the inner fit with 0 and 1 hp for training (40 windows) and 2 hp for validation (20 windows). These runs validate implementation mechanics. Hardware and dependency changes may affect reproducibility. The 2D CNN has approximately 2.59 times as many trainable parameters as the 1D CNN. A performance difference therefore combines the input representation with a difference in model capacity.
 
-### Planned fault-only sensitivity experiment
+### Fault-only sensitivity experiment
 
 Repeat the four outer folds using only the 36 native 12 kHz fault recordings. Keep the same recording and load assignments, window boundaries, and paired inputs. Refit normalization on the fault-only training windows for each inner fit and outer refit. Use a three-logit head with remapped inner-race, ball, and outer-race labels. Match validation, model selection, and seeds across architectures and report per-load recording-level macro-F1 across the three faults. This measures whether any relative model advantage persists when every recording has the same native acquisition rate. It does not measure normal-versus-fault performance.
 
@@ -112,7 +112,7 @@ For each architecture and outer load, select the candidate with the highest mean
 
 The run directory stores settings, device information, Git commit and input/source fingerprints in `experiment.json`. It also stores per-fold selections, checkpoints, epoch histories, wall time, sampled process memory, per-level test metrics and predictions. Inference latency measures warmed-up, batched model forward passes without data loading or probability aggregation. CPU worker concurrency can affect timing. Default output is `results/runs/nested/`, which is ignored by Git.
 
-[05_Evaluation](notebooks/05_Evaluation.ipynb) and `evaluation.py` generate CSV comparison tables and figures under the run's `report/` directory. The notebook opens the CUDA experiment if its pilot exists locally. Set `CWRU_RUN_DIR` before launching Jupyter to choose another run directory. The coverage table shows which runs exist. The by-load summary reports means and sample SD across seeds. The across-load summary reports the mean and sample SD of the complete load means. Seed repeats reuse recordings and overlapping windows are correlated. Window-level metrics are descriptive. The outer folds assess unseen load on the same test setup and do not establish transfer to new motors or bearing specimens. Native acquisition rate remains confounded with class. The fault-only sensitivity experiment remains planned.
+[05_Evaluation](notebooks/05_Evaluation.ipynb) and `evaluation.py` generate CSV comparison tables and figures under the run's `report/` directory. The notebook opens the CUDA experiment if its pilot exists locally. Set `CWRU_RUN_DIR` before launching Jupyter to choose another run directory. The coverage table shows which runs exist. The by-load summary reports means and sample SD across seeds. The across-load summary reports the mean and sample SD of the complete load means. Seed repeats reuse recordings and overlapping windows are correlated. Window-level metrics are descriptive. The outer folds assess unseen load on the same test setup and do not establish transfer to new motors or bearing specimens. Native acquisition rate remains confounded with class. Phase 05 evaluates the fault-only sensitivity protocol in a separate run.
 
 ```powershell
 .\.venv\Scripts\python.exe validate_cnns.py
@@ -134,3 +134,19 @@ The audit checks all 312 checkpoints, the complete candidate and seed grid, sele
 The latency repeat uses ten warm-up passes and 30 synchronized measurements per checkpoint at batch size 64. It uses paired, full test batches already on the GPU and alternates the architecture order between repetitions. Timings cover model forward execution, including synchronization overhead. They exclude feature computation, data transfer and recording aggregation. The report gives each checkpoint's median and interquartile range, plus the median and interquartile range across checkpoint medians for each architecture. These repeated measurements supersede the latency observed during refits.
 
 Paired tables show 2D minus 1D at each matched outer load and seed. Seed SD is computed within a load. Load SD is computed over load means. Neither repeated seed predictions nor overlapping windows increase the count of independent recordings.
+
+## Phase 05 fault-only run
+
+See the [sensitivity notebook](notebooks/06_Fault_Only_Sensitivity.ipynb) and [Phase 05 status](results/phase05_status.md). The run keeps the 36 native 12 kHz fault recordings, maps inner race, ball and outer race to labels 0–2, keeps the existing recording IDs and window boundaries, and fits new training-only normalization in every fold. It uses the primary hyperparameter grid, seeds, tie-breaking and refit rules. Unweighted shuffled training remains the prespecified policy. The final linear layer has three logits. All new results are under the ignored `results/runs/fault-only-cuda/` directory.
+
+```powershell
+.\.venv\Scripts\python.exe fault_only.py prepare
+.\.venv\cuda\Scripts\python.exe fault_only.py pilot
+.\.venv\cuda\Scripts\python.exe fault_only.py run
+.\.venv\Scripts\python.exe validate_fault_only.py
+.\.venv\Scripts\python.exe fault_only_report.py audit
+.\.venv\cuda\Scripts\python.exe fault_only_report.py latency
+.\.venv\Scripts\python.exe fault_only_report.py report
+```
+
+The runner uses a separate pilot and resumes completed full fits by matching task and input fingerprints. Run one coordinator at a time. The audit checks the primary experiment's file hashes against the pre-run inventory. The matched comparison rescores the original, unmodified four-class predictions on true-fault rows, preserving Normal predictions as errors and averaging macro metrics over three fault labels. This differs from the original four-class macro-F1. Removing the native sampling-rate contrast does not eliminate other dataset confounds, and similar averages cannot establish statistical equivalence.
