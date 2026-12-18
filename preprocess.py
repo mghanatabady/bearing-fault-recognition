@@ -120,7 +120,8 @@ def load_partition(fit_id, partition, output=OUTPUT):
 
 def run():
     manifest, signals = inspect_recordings()
-    recorded = pd.read_csv(ROOT / "data/recording_manifest.csv", keep_default_na=False)
+    # Round-trip parsing keeps the last float digit identical on every platform (the default parser differs on ARM Macs).
+    recorded = pd.read_csv(ROOT / "data/recording_manifest.csv", keep_default_na=False, float_precision="round_trip")
     current = manifest.astype(object).fillna({"fault_position": "", "fault_diameter_in": ""})
     pd.testing.assert_frame_equal(recorded.astype(str), current.astype(str))
     splits = recording_splits(manifest)
