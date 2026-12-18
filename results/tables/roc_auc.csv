@@ -1,0 +1,9 @@
+model,class,auc
+1D CNN + augmentation,Normal,0.998210
+1D CNN + augmentation,Inner race,0.988060
+1D CNN + augmentation,Ball,0.999269
+1D CNN + augmentation,Outer race,0.999479
+2D CNN + augmentation,Normal,1.000000
+2D CNN + augmentation,Inner race,0.997238
+2D CNN + augmentation,Ball,0.994849
+2D CNN + augmentation,Outer race,0.997304
