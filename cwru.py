@@ -8,7 +8,9 @@ import pandas as pd
 from scipy.io import loadmat
 
 ROOT = Path(__file__).resolve().parent
+# The four classes and the numbers that the networks predict.
 CLASSES = {"normal": 0, "inner_race": 1, "ball": 2, "outer_race": 3}
+# Motor loads in horsepower. Each one is held out once as the unseen test load.
 LOADS = tuple(range(4))
 CWRU = "https://engineering.case.edu/bearingdatacenter/"
 BENCHMARK = "https://doi.org/10.1016/j.ymssp.2015.04.021"
@@ -33,6 +35,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
+# Describe all 40 recordings: class, load, fault size, sampling rate and the name of the signal in the file.
 def catalog():
     for series, file_ids in SERIES.items():
         for load, file_id in enumerate(file_ids):
@@ -42,6 +45,7 @@ def catalog():
                 "normal" if normal else
                 {"IR": "inner_race", "OR": "outer_race", "B": "ball"}[series[:1] if series.startswith("B") else series[:2]]
             )
+            # CWRU names each signal after its file number, for example X097_DE_time (DE = drive end).
             prefix = f"X{file_id:03d}"
             yield {
                 "recording_id": prefix,
@@ -60,6 +64,7 @@ def catalog():
             }
 
 
+# Load every recording and stop if a file is missing, damaged, duplicated or not as documented.
 def inspect_recordings():
     rows = list(catalog())
     expected = {ROOT / row["file_path"] for row in rows}
@@ -78,12 +83,14 @@ def inspect_recordings():
                 and np.issubdtype(signal.dtype, np.number), f"{identifier}: invalid signal shape or type")
         invalid = int(np.count_nonzero(~np.isfinite(signal)))
         require(not invalid and np.ptp(signal) > 0, f"{identifier}: {invalid} non-finite values or constant signal")
+        # The hash identifies the signal, so the same recording cannot enter the dataset twice.
         digest = sha256(signal.astype("<f8", copy=False).tobytes()).hexdigest()
         require(digest not in hashes, f"{identifier}: duplicate drive-end signal")
         hashes.add(digest)
         rpm = float(mat[rpm_key].item()) if rpm_key in mat else row["nominal_rpm"]
         require(np.isfinite(rpm) and abs(rpm - row["nominal_rpm"]) <= 15,
                 f"{identifier}: RPM differs from official approximate speed")
+        # A wrong sampling rate would give an impossible duration.
         duration = signal.size / row["sampling_rate_hz"]
         require(4 <= duration <= 12, f"{identifier}: unexpected duration for documented rate")
         row.update(rpm=rpm, rpm_source="MAT" if rpm_key in mat else "CWRU table",

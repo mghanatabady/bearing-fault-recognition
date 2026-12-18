@@ -9,15 +9,18 @@ from scipy.signal import resample_poly, stft
 from cwru import CLASSES, LOADS, ROOT, inspect_recordings, require
 
 OUTPUT = ROOT / "data/processed"
+# All signals use 12 kHz. One window has 2,048 samples (about 0.17 s) and overlaps the next one by half.
 TARGET_HZ = 12000
 WINDOW = 2048
 STRIDE = 1024
+# Spectrogram settings. They give 129 frequency bins and 15 time frames per window.
 NPERSEG = 256
 NOVERLAP = 128
 FREQUENCIES = NPERSEG // 2 + 1
 FRAMES = 1 + (WINDOW - NPERSEG) // (NPERSEG - NOVERLAP)
 
 
+# Turn waveform windows into log-magnitude spectrograms. The floor 1e-8 avoids log(0).
 def log_stft(samples):
     _, _, spectrum = stft(
         samples, fs=TARGET_HZ, window="hann", nperseg=NPERSEG,
@@ -26,10 +29,13 @@ def log_stft(samples):
     return np.log(np.maximum(np.abs(spectrum), 1e-8)).astype(np.float32)
 
 
+# Assign whole recordings to train, validation or test by motor load.
+# Windows of one recording can therefore never be in two parts of the same fit.
 def recording_splits(manifest):
     rows = []
     for test_load in LOADS:
         outer_fold = f"test_{test_load}hp"
+        # Three inner fits use one source load each for validation. None means the final refit on all three.
         for val_load in (*[load for load in LOADS if load != test_load], None):
             fit = "refit" if val_load is None else f"val_{val_load}hp"
             fit_id = f"{outer_fold}/{fit}"
@@ -42,11 +48,13 @@ def recording_splits(manifest):
     ]).astype({"validation_load_hp": "Int64"})
 
 
+# Cut each signal into windows and compute both inputs from the same windows.
 def make_features(manifest, signals):
     metadata, waveform_blocks, spectrogram_blocks = [], [], []
     for row in manifest.itertuples():
         original = signals[row.recording_id]
         if row.sampling_rate_hz == 48000:
+            # The normal recordings have 48 kHz. Reduce them to 12 kHz with an anti-aliasing filter.
             signal = resample_poly(original, up=1, down=4)
         else:
             require(row.sampling_rate_hz == TARGET_HZ, f"Unsupported rate for {row.recording_id}")
@@ -65,6 +73,7 @@ def make_features(manifest, signals):
     return index, np.concatenate(waveform_blocks), np.concatenate(spectrogram_blocks)
 
 
+# Compute the normalization of each fit from its training windows and check every split for leakage.
 def fit_and_validate(assignments, waveforms, spectrograms):
     normalization = {}
     for fit_id, fit in assignments.groupby("fit_id"):
@@ -76,6 +85,7 @@ def fit_and_validate(assignments, waveforms, spectrograms):
             train_loads.remove(val_load)
             expected["validation"] = {val_load}
         require(set(fit["partition"]) == set(expected), f"{fit_id}: unexpected partitions")
+        # No recording may appear in more than one part.
         require(fit.groupby("recording_id")["partition"].nunique().eq(1).all(), f"{fit_id}: recording overlap")
         require(fit["array_row"].is_unique and len(fit) == len(waveforms), f"{fit_id}: incomplete window assignments")
         for partition, loads in expected.items():
@@ -88,6 +98,7 @@ def fit_and_validate(assignments, waveforms, spectrograms):
         stats = {"training_recording_ids": sorted(train["recording_id"].unique()), "training_windows": len(rows)}
         for name, array in [("waveform", waveforms), ("spectrogram", spectrograms)]:
             values = array[rows]
+            # Only training windows are used here. Validation and test data must not influence the scaling.
             mean, std = float(values.mean(dtype=np.float64)), float(values.std(dtype=np.float64))
             require(np.isfinite([mean, std]).all() and std > 0, f"{fit_id}: invalid {name} statistics")
             stats[name] = {"mean": mean, "std": std}
@@ -102,6 +113,7 @@ def fit_and_validate(assignments, waveforms, spectrograms):
     return normalization
 
 
+# Standardize windows: subtract the training mean and divide by the training standard deviation.
 def normalize_rows(array, rows, stats):
     return (array[rows] - np.float32(stats["mean"])) / np.float32(stats["std"])
 
