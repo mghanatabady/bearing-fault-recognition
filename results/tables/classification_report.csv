@@ -27,3 +27,17 @@ model,level,class,precision,recall,f1,support
 2D CNN + augmentation,window,Macro average,0.970900,0.967231,0.968588,4643
 2D CNN + augmentation,window,Weighted average,0.964629,0.963314,0.963417,4643
 2D CNN + augmentation,window,Accuracy,,,0.963314,4643
+ResNet-18 + augmentation,recording,Normal,1.000000,1.000000,1.000000,4
+ResNet-18 + augmentation,recording,Inner race,1.000000,0.972222,0.985507,12
+ResNet-18 + augmentation,recording,Ball,1.000000,1.000000,1.000000,12
+ResNet-18 + augmentation,recording,Outer race,0.974359,1.000000,0.986667,12
+ResNet-18 + augmentation,recording,Macro average,0.993590,0.993056,0.993043,40
+ResNet-18 + augmentation,recording,Weighted average,0.992308,0.991667,0.991652,40
+ResNet-18 + augmentation,recording,Accuracy,,,0.991667,40
+ResNet-18 + augmentation,window,Normal,1.000000,1.000000,1.000000,409
+ResNet-18 + augmentation,window,Inner race,0.999234,0.956501,0.977030,1410
+ResNet-18 + augmentation,window,Ball,0.987705,0.998819,0.993150,1411
+ResNet-18 + augmentation,window,Outer race,0.971521,1.000000,0.985125,1413
+ResNet-18 + augmentation,window,Macro average,0.989615,0.988830,0.988826,4643
+ResNet-18 + augmentation,window,Weighted average,0.987364,0.986431,0.986416,4643
+ResNet-18 + augmentation,window,Accuracy,,,0.986431,4643

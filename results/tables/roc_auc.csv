@@ -7,3 +7,7 @@ model,class,auc
 2D CNN + augmentation,Inner race,0.997238
 2D CNN + augmentation,Ball,0.994849
 2D CNN + augmentation,Outer race,0.997304
+ResNet-18 + augmentation,Normal,1.000000
+ResNet-18 + augmentation,Inner race,0.999541
+ResNet-18 + augmentation,Ball,0.999977
+ResNet-18 + augmentation,Outer race,0.999297
