@@ -20,6 +20,7 @@ from cwru import CLASSES, LOADS, require
 from models.cnn import SpectrogramCNN, WaveformCNN
 from preprocess import FRAMES, FREQUENCIES, OUTPUT, WINDOW, load_partition
 
+# "1d" is the waveform network and "2d" is the spectrogram network.
 MODELS = {"1d": WaveformCNN, "2d": SpectrogramCNN}
 LABELS = list(CLASSES.values())
 INNER_FIT = re.compile(r"test_([0-3])hp/val_([0-3])hp")
@@ -39,6 +40,7 @@ class TrainingConfig:
     windows_per_recording: int | None = None
 
 
+# Fix all random numbers, so a run can be repeated with the same result.
 def configure_seed(seed):
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     random.seed(seed)
@@ -48,6 +50,7 @@ def configure_seed(seed):
     torch.backends.cudnn.benchmark = False
 
 
+# One item is a window, its class, its recording ID and its window ID.
 class BearingWindows(Dataset):
     def __init__(self, metadata, features):
         self.metadata = metadata.reset_index(drop=True)
@@ -63,6 +66,7 @@ class BearingWindows(Dataset):
         return self.features[index], self.labels[index], self.recording_ids[index], self.window_ids[index]
 
 
+# Load the training and validation windows of one inner fit. The test load is never loaded here.
 def development_data(fit_id, modality, windows_per_recording=None):
     match = INNER_FIT.fullmatch(fit_id)
     require(match is not None and match[1] != match[2], f"Expected an inner development fit, got {fit_id}")
@@ -91,6 +95,7 @@ def development_data(fit_id, modality, windows_per_recording=None):
     return datasets["train"], datasets["validation"]
 
 
+# Create shuffled batches. Balancing by class or recording is optional and was not used in the final runs.
 def training_loader(dataset, config, device):
     generator = torch.Generator().manual_seed(config.seed)
     sampler, weights = None, None
@@ -129,6 +134,7 @@ def evaluate(model, loader, device):
     model.eval()
     probabilities, labels, records, windows = [], [], [], []
     loss = 0.0
+    # Collect the class probabilities of every window, then score whole recordings.
     for features, target, recording_ids, window_ids in loader:
         logits = model(to_device(features, device))
         loss += nn.functional.cross_entropy(logits, target.to(device), reduction="sum").item()
@@ -155,6 +161,7 @@ def to_device(features, device):
     return features.to(device)
 
 
+# Train for one pass over the training windows and return the mean loss.
 def train_epoch(model, loader, optimizer, device, weights=None):
     model.train()
     criterion = nn.CrossEntropyLoss(weight=weights, reduction="sum")
@@ -173,6 +180,7 @@ def train_epoch(model, loader, optimizer, device, weights=None):
     return total_loss / total_weight
 
 
+# Train one network with early stopping and save the epoch with the best validation macro-F1.
 def fit_inner(fit_id, modality, output_dir, config=TrainingConfig(), device=None, *, timing=False):
     require(config.max_epochs >= 1 and config.patience >= 1 and config.batch_size >= 1
             and config.learning_rate > 0 and config.weight_decay >= 0, "Invalid training configuration")
@@ -197,11 +205,13 @@ def fit_inner(fit_id, modality, output_dir, config=TrainingConfig(), device=None
         if timing:
             row.update(train_seconds=train_seconds, validation_seconds=perf_counter() - start - train_seconds)
         history.append(row)
+        # Keep the first epoch that reaches the best score.
         if score > best_score:
             best_epoch, best_score = epoch, score
             torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(),
                         "fit_id": fit_id, "modality": modality, "config": asdict(config),
                         "epoch": epoch, "validation_recording_macro_f1": score}, output_dir / "best.pt")
+        # Early stopping: no improvement for `patience` epochs.
         if epoch - best_epoch >= config.patience:
             break
     result = {"fit_id": fit_id, "modality": modality, "config": asdict(config), "device": str(device),

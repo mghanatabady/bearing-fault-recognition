@@ -21,6 +21,7 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Read all finished inner and outer fits of one run folder.
 def collect(root):
     experiment = read_json(root / "experiment.json")
     inner = [read_json(path) for path in sorted(root.glob("inner/**/result.json")) if not path.parent.name.startswith(".")]
@@ -35,6 +36,7 @@ def describe_run(run):
             "dropout": task["config"]["dropout"], "device": run["device"], "git_commit": run["git_commit"]}
 
 
+# Build the result tables: progress, chosen settings, scores per seed, per load and across loads, and cost.
 def tables(root, experiment, inner, outer):
     results = {}
     settings = experiment["settings"]
@@ -90,6 +92,7 @@ def tables(root, experiment, inner, outer):
     return results
 
 
+# Compare both networks on the same load and seed (2D minus 1D).
 def paired_tables(metrics, seeds):
     index = ["load_hp", "seed", "level"]
     pairs = metrics.pivot(index=index, columns="model", values=METRICS)
@@ -112,6 +115,7 @@ def paired_tables(metrics, seeds):
             "paired_across_loads": across.reset_index()}
 
 
+# Add confusion counts, per-class scores by load and repeated timing measurements.
 def detailed_tables(root, outer, results, settings):
     if not outer:
         return {}
@@ -181,6 +185,7 @@ def curves(inner, experiment):
     return {"pilot_learning_curves": fig}
 
 
+# Plot loss and validation macro-F1 for the chosen settings of every test load.
 def selected_curves(root, inner, outer, experiment):
     figures = {}
     seed = experiment["settings"]["seeds"][0]
@@ -226,6 +231,7 @@ def selected_curves(root, inner, outer, experiment):
     return figures
 
 
+# Plot the final results: macro-F1 by load, confusion matrices and F1 per class.
 def outer_figures(tables, outer):
     if not outer:
         return {}
@@ -269,6 +275,7 @@ def outer_figures(tables, outer):
     return figures
 
 
+# Compare the number of parameters, the training time and the prediction time.
 def cost_figure(tables, pilot):
     complexity = tables["complexity"].set_index("model")
     figure, axes = plt.subplots(1, 3, figsize=(11, 3.5), layout="constrained")
@@ -291,6 +298,7 @@ def cost_figure(tables, pilot):
     return figure
 
 
+# Create every table and figure and save them in the report folder of the run.
 def generate(root):
     experiment, inner, outer = collect(root)
     results = tables(root, experiment, inner, outer)

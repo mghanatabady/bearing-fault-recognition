@@ -30,6 +30,7 @@ from training import (
 )
 
 
+# Write to a temporary file first, so a crash cannot leave a half-written result.
 def write_json(path, value):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
         json.dump(value, file, indent=2, allow_nan=False)
@@ -50,6 +51,7 @@ def digest(path):
         return file_digest(file, "sha256").hexdigest()
 
 
+# Run one fit and record its time and its highest memory use.
 def process_profile(function, device):
     process = psutil.Process()
     stop = Event()
@@ -81,6 +83,7 @@ def process_profile(function, device):
     return result
 
 
+# Calculate accuracy, macro scores, per-class scores and the confusion matrix from saved predictions.
 def classification_metrics(frame):
     truth, prediction = frame["class_label"], frame["prediction"]
     p, r, f, support = precision_recall_fscore_support(
@@ -97,6 +100,7 @@ def classification_metrics(frame):
     }
 
 
+# Load the data for the final training on three loads, or for the test on the held-out load.
 def refit_dataset(fit_id, partition, modality, test_load):
     meta, waveform, spectrogram = load_partition(fit_id, partition)
     expected = {test_load} if partition == "test" else set(LOADS) - {test_load}
@@ -115,6 +119,7 @@ def predict_outer(model, dataset, batch_size, device):
     if device.type == "cuda":
         torch.cuda.synchronize(device)
     probabilities, window_ids, seconds = [], [], []
+    # Measure the forward pass only. A GPU works asynchronously, so wait for it before reading the clock.
     for features, _, _, windows in loader:
         features = to_device(features, device)
         if device.type == "cuda":
@@ -138,6 +143,7 @@ def predict_outer(model, dataset, batch_size, device):
     }
 
 
+# Train a new network on all three source loads, then test it once on the unseen load.
 def fit_outer(task, folder, device):
     modality, load, duration = task["modality"], task["load"], task["epochs"]
     config = TrainingConfig(**task["config"])
@@ -156,6 +162,7 @@ def fit_outer(task, folder, device):
         loss = train_epoch(model, loader, optimizer, device, weights)
         history.append({"epoch": epoch, "train_loss": loss, "train_seconds": perf_counter() - start})
     torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "task": task}, folder / "final.pt")
+    # The test data is opened only after training has finished.
     test = refit_dataset(fit_id, "test", modality, load)
     require(not set(train.recording_ids) & set(test.recording_ids), "Outer test recording overlap")
     window, recordings, latency = predict_outer(model, test, config.batch_size, device)
@@ -169,6 +176,7 @@ def fit_outer(task, folder, device):
     }
 
 
+# Run one fit in a temporary folder and publish the folder only when the fit is complete.
 def run_task(root, task, device_name, threads, work_commit):
     torch.set_num_threads(threads)
     device = torch.device(device_name)
@@ -196,6 +204,7 @@ def run_task(root, task, device_name, threads, work_commit):
             shutil.rmtree(stage)
 
 
+# Return a saved result, or None if this fit still has to run. This makes the experiment resumable.
 def completed(root, task):
     folder = root / task["path"]
     if not folder.exists():
@@ -209,12 +218,14 @@ def completed(root, task):
     return result
 
 
+# All combinations of learning rate and dropout.
 def configuration_grid(settings):
     common = {key: settings[key] for key in ("batch_size", "max_epochs", "patience", "weight_decay", "balance")}
     return [dict(common, learning_rate=lr, dropout=dropout)
             for lr, dropout in product(settings["learning_rates"], settings["dropouts"])]
 
 
+# List the inner fits for one test load: 4 settings x 3 seeds x 3 validation loads x 2 networks.
 def inner_tasks(settings, load):
     for index, base in enumerate(configuration_grid(settings)):
         for seed in settings["seeds"]:
@@ -229,6 +240,7 @@ def inner_tasks(settings, load):
                            "path": f"inner/load{load}/{modality}/c{index}/s{seed}/val{val_load}"}
 
 
+# Choose the setting with the best mean validation score. Ties go to the lower learning rate, then lower dropout.
 def select_configuration(results):
     by_candidate = {}
     for row in results:
@@ -245,6 +257,7 @@ def select_configuration(results):
     return candidates, selected, by_candidate[selected["candidate"]]
 
 
+# Plan the final fits: the chosen setting, trained for the median of the three best inner epochs.
 def refit_tasks(root, settings, load, inner):
     selections = {}
     tasks = []
@@ -271,6 +284,7 @@ def device_report(device):
     }
 
 
+# Record settings, machine and file hashes. A run can only be resumed if all of them are unchanged.
 def prepare_root(root, settings, device, threads):
     root.mkdir(parents=True, exist_ok=True)
     sources = ["experiment.py", "training.py", "models/cnn.py", "cwru.py", "preprocess.py", "data/recording_manifest.csv"]
@@ -293,6 +307,7 @@ def prepare_root(root, settings, device, threads):
     return manifest["git_commit"]
 
 
+# Run one fit per network to check the setup and estimate the total time.
 def run_pilot(root, settings, device, threads, commit):
     tasks = list(inner_tasks(settings, 0))[:len(MODELS)]
     rows = []
@@ -307,6 +322,7 @@ def run_pilot(root, settings, device, threads, commit):
     write_json(root / "pilot.json", {"environment": device_report(device), "results": rows})
 
 
+# Run the nested experiment: for each unseen load, first all inner fits, then selection, then the final fits.
 def run_experiment(root, settings, device, threads, workers, commit, limit):
     budget = limit if limit is not None else float("inf")
     require((root / "pilot.json").exists(), "Run the pilot before starting the full search")
