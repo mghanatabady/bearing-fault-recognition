@@ -292,8 +292,8 @@ def generate(roots, export):
     for (model, level), group in report.groupby(["model", "level"], sort=False):
         sections += [f"## {model}: {level} level", markdown_table(group.drop(columns=["model", "level"]))]
     (export / "tables/classification_report.md").write_text("\n\n".join(sections) + "\n", encoding="utf-8")
-    short = table.drop(columns=["recording_accuracy", "device", "final_tests"]).astype({"refit_seconds": float})
-    short["refit_seconds"] = short["refit_seconds"].round(1)
+    # Training times stay in the CSV file only. They depend on the machine and on what else it was doing.
+    short = table.drop(columns=["recording_accuracy", "refit_seconds", "device", "final_tests"])
     (export / "tables/model_comparison.md").write_text(
         "# Model comparison\n\nThe main score is recording macro-F1, averaged over seeds and then over the four "
         "unseen loads.\n\n" + markdown_table(short) + "\n", encoding="utf-8")
