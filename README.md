@@ -57,6 +57,23 @@ python extended_report.py --runs results/runs/nested-cuda results/runs/extended
 
 The first ResNet-18 fit downloads the ImageNet weights from PyTorch (about 45 MB). A stopped run continues where it left off when the same command is started again. The report accepts one or more run folders. It writes the figures to `results/figures` and the tables to `results/tables`, and Git tracks both folders.
 
+### Results of the extended study
+
+| Model | Recording macro-F1 (mean ± SD over loads) | Window macro-F1 | Wrong recording predictions | Parameters |
+| --- | ---: | ---: | ---: | ---: |
+| 1D CNN + augmentation | 0.9569 ± 0.0499 | 0.9472 | 5 of 120 | 36,068 |
+| 2D CNN + augmentation | 0.9857 ± 0.0286 | 0.9668 | 2 of 120 | 93,412 |
+| ResNet-18 + augmentation | 0.9929 ± 0.0143 | 0.9886 | 1 of 120 | 11,178,564 |
+
+The 120 predictions are 40 recordings tested with three seeds. The full tables are in [results/tables](results/tables/model_comparison.md) and the figures in `results/figures`.
+
+![Model comparison](results/figures/model_comparison.png)
+
+- ResNet-18 has the highest mean score, but only one error fewer than the 2D CNN. The difference is too small to call one of them better.
+- Augmentation changed the two small CNNs in different directions. Without it, the 1D CNN reached 0.9725 and the 2D CNN 0.9722 in the primary experiment. Those runs used a different device.
+- ResNet-18 was trained with augmentation only, so its result does not show how much augmentation helped it.
+- All four ResNet-18 settings reached a validation score of 1.0 on every fold. The tie rule chose the settings, and the final fits used one epoch.
+
 Accuracy curves exist for the extended runs only. The primary runs saved loss and macro-F1 for each epoch, but not accuracy.
 
 ## Limits

@@ -49,3 +49,27 @@ Scores are calculated per seed over all four test loads and then averaged over t
 | Macro average | 0.9709 | 0.9672 | 0.9686 | 4,643 |
 | Weighted average | 0.9646 | 0.9633 | 0.9634 | 4,643 |
 | Accuracy |  |  | 0.9633 | 4,643 |
+
+## ResNet-18 + augmentation: recording level
+
+| Class | Precision | Recall | F1 | Support |
+| --- | --- | --- | --- | --- |
+| Normal | 1.0000 | 1.0000 | 1.0000 | 4 |
+| Inner race | 1.0000 | 0.9722 | 0.9855 | 12 |
+| Ball | 1.0000 | 1.0000 | 1.0000 | 12 |
+| Outer race | 0.9744 | 1.0000 | 0.9867 | 12 |
+| Macro average | 0.9936 | 0.9931 | 0.9930 | 40 |
+| Weighted average | 0.9923 | 0.9917 | 0.9917 | 40 |
+| Accuracy |  |  | 0.9917 | 40 |
+
+## ResNet-18 + augmentation: window level
+
+| Class | Precision | Recall | F1 | Support |
+| --- | --- | --- | --- | --- |
+| Normal | 1.0000 | 1.0000 | 1.0000 | 409 |
+| Inner race | 0.9992 | 0.9565 | 0.9770 | 1,410 |
+| Ball | 0.9877 | 0.9988 | 0.9932 | 1,411 |
+| Outer race | 0.9715 | 1.0000 | 0.9851 | 1,413 |
+| Macro average | 0.9896 | 0.9888 | 0.9888 | 4,643 |
+| Weighted average | 0.9874 | 0.9864 | 0.9864 | 4,643 |
+| Accuracy |  |  | 0.9864 | 4,643 |

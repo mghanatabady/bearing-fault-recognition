@@ -1,3 +1,4 @@
 model,load_0hp,load_1hp,load_2hp,load_3hp,recording_macro_f1,sd_over_loads,recording_accuracy,window_macro_f1,window_accuracy,parameters,refit_seconds,device,final_tests
 1D CNN + augmentation,0.918651,1.000000,1.000000,0.908929,0.956895,0.049932,0.958333,0.947194,0.953891,36068,2.034948,mps,12
 2D CNN + augmentation,0.942857,1.000000,1.000000,1.000000,0.985714,0.028571,0.983333,0.966849,0.962521,93412,4.875647,mps,12
+ResNet-18 + augmentation,1.000000,1.000000,1.000000,0.971429,0.992857,0.014286,0.991667,0.988591,0.986607,11178564,17.751363,mps,12
