@@ -21,6 +21,7 @@ from preprocess import NOVERLAP, NPERSEG, TARGET_HZ, WINDOW, log_stft
 
 ROOT = Path(__file__).resolve().parent
 PROCESSED = ROOT / "data" / "processed"
+CHECKPOINTS = ROOT / "checkpoints"
 CLASSES = ["Normal", "Inner-race fault", "Ball fault", "Outer-race fault"]
 
 
@@ -64,8 +65,12 @@ def make_model(name):
 
 def read_checkpoint(model, uploaded):
     if uploaded is None:
-        return False
-    checkpoint = torch.load(io.BytesIO(uploaded.getvalue()), map_location="cpu")
+        path = CHECKPOINTS / "cnn_2d.pt"
+        if not path.exists():
+            return False
+        checkpoint = torch.load(path, map_location="cpu")
+    else:
+        checkpoint = torch.load(io.BytesIO(uploaded.getvalue()), map_location="cpu")
     state = checkpoint.get("model", checkpoint) if isinstance(checkpoint, dict) else checkpoint
     model.load_state_dict(state)
     return True
@@ -97,7 +102,7 @@ with st.sidebar:
     st.header("Prediction settings")
     model_name = st.selectbox("Model", ["1D CNN", "2D CNN", "ResNet-18"])
     sample_rate = st.selectbox("Original sampling rate", [12000, 48000], format_func=lambda x: f"{x:,} Hz")
-    checkpoint = st.file_uploader("Model checkpoint (.pt)", type=["pt", "pth"])
+    checkpoint = st.file_uploader("Optional model checkpoint (.pt/.pth)", type=["pt", "pth"])
 
 uploaded = st.file_uploader("Upload vibration data (.mat)", type=["mat"])
 if uploaded is None:
@@ -120,8 +125,10 @@ st.pyplot(plot_signal(signal, sample_rate), clear_figure=True)
 st.caption(f"Variable: `{key}` · Samples: {len(signal):,} · Windows: {len(waves):,}")
 st.pyplot(plot_spectrogram(specs[0]), clear_figure=True)
 
-if checkpoint is None:
+if checkpoint is None and not (CHECKPOINTS / "cnn_2d.pt").exists():
     st.warning("Upload a compatible checkpoint to generate a prediction.")
+elif checkpoint is None:
+    st.caption("Using the bundled 2D CNN checkpoint. Upload another checkpoint to override it.")
     st.stop()
 
 try:
