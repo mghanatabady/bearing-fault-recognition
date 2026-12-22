@@ -4,6 +4,10 @@ This project compares a 1D CNN on vibration waveforms with a 2D CNN on log-magni
 
 [Final results](results/final_summary.md) · [Figure and table index](results/academic_assets.md) · [Report and presentation outlines](results/academic_outlines.md) · [Kaggle evaluation notebook](https://www.kaggle.com/code/mostafaghanat/bearing-fault-recognition-cnn-evaluation)
 
+## Final Phase II proposal
+
+The official proposal is [`Pattern_Recognition_Phase_II_Proposal_Final.pdf`](doc/Pattern_Recognition_Phase_II_Proposal_Final.pdf). The source document is [`UE Model Template_MS thesis_Proj1_ proposal_final.docx`](doc/UE%20Model%20Template_MS%20thesis_Proj1_%20proposal_final.docx).
+
 ## Front-end demonstration
 
 The project includes a four-tab, inference-only Streamlit research dashboard in `app.py`. It automatically loads the verified bundled 2D CNN checkpoint, includes a CWRU sample, accepts custom `.mat` files, displays waveform, FFT and spectrogram views, and exposes committed performance, comparison and methodology artifacts. It does not retrain models or modify the dataset. Other architectures remain in the experiment artifacts but are not exposed without matching verified deployment checkpoints.
