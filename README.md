@@ -30,6 +30,52 @@ The primary metric is recording macro-F1, using the class with the highest mean 
 
 Primary recording performance was comparable. The paired mean 2D-minus-1D difference was −0.0003 (load SD 0.0233). The fault-only difference was +0.0105 (load SD 0.0633). These are descriptive comparisons. Statistical equivalence would require an equivalence margin and an appropriate study. On matched fault recordings, the original predictions scored 0.9726 (1D) and 0.9629 (2D), averaging the three fault labels and counting any retained Normal prediction as an error. These matched scores answer a different question from the published four-class macro-F1.
 
+## Extended study: data augmentation and transfer learning
+
+The extended study adds two questions to the comparison: does data augmentation help on unseen loads, and is a pretrained network better than a small CNN trained from scratch? It uses the same folds, seeds, search grid, early stopping and refit rule as the primary experiment.
+
+| Part | What it does | File |
+| --- | --- | --- |
+| Waveform augmentation | Random circular time shift of up to 512 samples and weak Gaussian noise (5% of the standard deviation of the window) | `augmentation.py` |
+| Spectrogram augmentation | Hides one random band of up to 12 frequency bins and one block of up to 2 time frames | `augmentation.py` |
+| Image resizing | Resizes the normalized 129 × 15 spectrogram to 224 × 224 and copies it to three channels | `models/transfer.py` |
+| Transfer learning | ResNet-18 pretrained on ImageNet, with a new four-class output layer. All 11,178,564 parameters are fine-tuned. | `models/transfer.py` |
+| Training | Nested experiment with loss and accuracy for every epoch | `extended_experiment.py` |
+| Report | Classification report, learning curves, confusion matrices, ROC curves and model comparison | `extended_report.py` |
+| Checks | Tests on synthetic data, without a download | `validate_extended.py` |
+
+Augmentation is applied to training batches only. Validation and test windows are never changed. Spectrograms are not flipped or rotated, because the vertical axis is frequency.
+
+The available models are `1d`, `2d`, `resnet18`, `1d_aug`, `2d_aug` and `resnet18_aug`. The default is the three models with augmentation, because the primary experiment already covers `1d` and `2d`. The script uses CUDA, Apple MPS or the CPU, whichever is available.
+
+```bash
+python validate_extended.py
+python extended_experiment.py pilot
+python extended_experiment.py run
+python extended_report.py --runs results/runs/nested-cuda results/runs/extended
+```
+
+The first ResNet-18 fit downloads the ImageNet weights from PyTorch (about 45 MB). A stopped run continues where it left off when the same command is started again. The report accepts one or more run folders. It writes the figures to `results/figures` and the tables to `results/tables`, and Git tracks both folders.
+
+### Results of the extended study
+
+| Model | Recording macro-F1 (mean ± SD over loads) | Window macro-F1 | Wrong recording predictions | Parameters |
+| --- | ---: | ---: | ---: | ---: |
+| 1D CNN + augmentation | 0.9569 ± 0.0499 | 0.9472 | 5 of 120 | 36,068 |
+| 2D CNN + augmentation | 0.9857 ± 0.0286 | 0.9668 | 2 of 120 | 93,412 |
+| ResNet-18 + augmentation | 0.9929 ± 0.0143 | 0.9886 | 1 of 120 | 11,178,564 |
+
+The 120 predictions are 40 recordings tested with three seeds. The full tables are in [results/tables](results/tables/model_comparison.md) and the figures in `results/figures`.
+
+![Model comparison](results/figures/model_comparison.png)
+
+- ResNet-18 has the highest mean score, but only one error fewer than the 2D CNN. The difference is too small to call one of them better.
+- Augmentation changed the two small CNNs in different directions. Without it, the 1D CNN reached 0.9725 and the 2D CNN 0.9722 in the primary experiment. Those runs used a different device.
+- ResNet-18 was trained with augmentation only, so its result does not show how much augmentation helped it.
+- All four ResNet-18 settings reached a validation score of 1.0 on every fold. The tie rule chose the settings, and the final fits used one epoch.
+
+Accuracy curves exist for the extended runs only. The primary runs saved loss and macro-F1 for each epoch, but not accuracy.
+
 ## Limits
 
 - Native sample rate is confounded with class in the primary subset. Resampling harmonizes the output rate while leaving possible acquisition cues. The fault-only analysis addresses the native-rate contrast among its included examples and leaves other acquisition, fault-size and specimen confounds possible.
@@ -53,7 +99,7 @@ For reproduction from raw data, use a separate checkout or workspace. Retrieve t
 
 ```powershell
 python -m venv .venv/cuda
-.\.venv\cuda\Scripts\python.exe -m pip install 'torch==2.6.0+cu124' --index-url https://download.pytorch.org/whl/cu124 --extra-index-url https://pypi.org/simple
+.\.venv\cuda\Scripts\python.exe -m pip install 'torch==2.6.0+cu124' 'torchvision==0.21.0+cu124' --index-url https://download.pytorch.org/whl/cu124 --extra-index-url https://pypi.org/simple
 .\.venv\cuda\Scripts\python.exe -m pip install -r requirements.txt
 ```
 

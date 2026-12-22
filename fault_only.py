@@ -21,6 +21,8 @@ from training import MODELS, BearingWindows, TrainingConfig, configure_seed, to_
 
 RUN = ROOT / "results/runs/fault-only-cuda"
 PRIMARY = ROOT / "results/runs/nested-cuda"
+# This check leaves out the normal class. All 36 fault recordings were measured at 12 kHz,
+# so the networks cannot use the original sampling rate as a clue.
 CLASSES = {"inner_race": 0, "ball": 1, "outer_race": 2}
 LABELS = tuple(CLASSES.values())
 PROBS = [f"prob_{label}" for label in LABELS]
@@ -39,6 +41,7 @@ def raw_array(modality):
     return np.load(OUTPUT / ARRAYS[modality], mmap_mode="r", allow_pickle=False)
 
 
+# Select the fault windows of the primary dataset and compute new normalization values for them.
 def prepare():
     require(RUN.resolve().parent == PRIMARY.resolve().parent and RUN.resolve() != PRIMARY.resolve(),
             "Unsafe fault-only output location")
@@ -242,6 +245,7 @@ def fit(task, folder, device):
     return result
 
 
+# Make sure that the code, inputs and machine are the same as in the primary experiment.
 def provenance(device):
     primary = read_json(PRIMARY / "experiment.json")
     environment = device_report(device)
@@ -269,6 +273,7 @@ def provenance(device):
     return current
 
 
+# Run one fit in a temporary folder and publish it only when it is complete.
 def run_task(task, device, commit):
     target = RUN / task["path"]
     result = completed(RUN, task)
