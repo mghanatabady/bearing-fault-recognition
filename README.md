@@ -6,7 +6,7 @@ This project compares a 1D CNN on vibration waveforms with a 2D CNN on log-magni
 
 ## Front-end demonstration
 
-The project includes an inference-only Streamlit web interface in `app.py`. It accepts a CWRU `.mat` vibration file, displays the waveform and spectrogram, loads a compatible trained checkpoint, and reports the predicted class and class probabilities. It does not retrain models or modify the dataset.
+The project includes a four-tab, inference-only Streamlit research dashboard in `app.py`. It automatically loads the verified bundled 2D CNN checkpoint, includes a CWRU sample, accepts custom `.mat` files, displays waveform, FFT and spectrogram views, and exposes committed performance, comparison and methodology artifacts. It does not retrain models or modify the dataset. Other architectures remain in the experiment artifacts but are not exposed without matching verified deployment checkpoints.
 
 Install the requirements and launch it from the project root:
 
