@@ -154,7 +154,7 @@ def comparison_tab():
 def about_tab():
     st.subheader("About and methodology")
     st.markdown("""**Background.** Bearing faults create characteristic vibration patterns. This project evaluates CNN-based recognition on Case Western Reserve University (CWRU) drive-end recordings.\n\n**Method.** Signals are resampled to 12 kHz when needed, segmented into 2,048-sample windows, converted to Hann log-magnitude STFTs, and normalized using training-only statistics. The primary evaluation uses leave-one-motor-load-out folds at 0, 1, 2 and 3 HP, keeping complete recordings in one partition.\n\n**Research question.** Can waveform and spectrogram CNNs recognize bearing faults at an unseen motor load, and how do augmentation and transfer learning affect generalization?\n\n**Limitations.** The CWRU setup is a single test rig; acquisition rate, fault configuration and fault size remain possible confounds. Results do not establish transfer to new machines or bearings. This is a research prototype, not a safety-certified diagnostic system.""")
-    st.markdown("**Dataset source:** [CWRU Bearing Data Center](https://engineering.case.edu/bearingdatacenter/)  \n**Repository:** [bearing-fault-recognition](https://github.com/mghanatabady/bearing-fault-recognition)  \n**Zenodo DOI:** [10.5281/zenodo.25539718](https://doi.org/10.5281/zenodo.25539718)")
+    st.markdown("**Dataset source:** [CWRU Bearing Data Center](https://engineering.case.edu/bearingdatacenter/)  \n**Repository:** [bearing-fault-recognition](https://github.com/mghanatabady/bearing-fault-recognition)  \n**Zenodo DOI:** [10.5281/zenodo.25534972](https://doi.org/10.5281/zenodo.25534972)")
 
 st.title("Bearing Fault Recognition")
 st.caption("CNN-based research dashboard for CWRU vibration signals")
