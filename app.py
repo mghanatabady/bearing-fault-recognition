@@ -16,11 +16,14 @@ from models.cnn import SpectrogramCNN
 from preprocess import WINDOW, log_stft
 
 ROOT = Path(__file__).resolve().parent
-PROCESSED = ROOT / "data" / "processed"
 CHECKPOINTS = ROOT / "checkpoints"
 SAMPLES = ROOT / "sample_data"
 CLASSES = ["Normal", "Inner-race fault", "Ball fault", "Outer-race fault"]
 MODEL_FILES = {"2D CNN": CHECKPOINTS / "cnn_2d.pt"}
+# Mean and standard deviation of the windows this checkpoint was trained on.
+# The model needs exactly these values. Without them it calls every recording a ball fault.
+NORMALIZATION = CHECKPOINTS / "cnn_2d_normalization.json"
+MODEL_RATE = 12000  # Hz, the sampling rate the model was trained on
 
 st.set_page_config(page_title="Bearing Fault Recognition", page_icon="⚙️", layout="wide")
 
@@ -38,10 +41,7 @@ def load_model(name):
 
 @st.cache_data
 def load_stats():
-    path = PROCESSED / "normalization.json"
-    if not path.exists():
-        return {"waveform": {"mean": 0.0, "std": 1.0}, "spectrogram": {"mean": 0.0, "std": 1.0}}
-    return json.loads(path.read_text(encoding="utf-8"))["test_0hp/refit"]
+    return json.loads(NORMALIZATION.read_text(encoding="utf-8"))
 
 def mat_signal(content, variable=None):
     raw = loadmat(io.BytesIO(content))
@@ -75,13 +75,13 @@ def figure_signal(signal, sample_rate):
 
 def figure_fft(signal, sample_rate):
     count = min(len(signal), 65536); values = signal[:count] - signal[:count].mean()
-    frequency = np.fft.rfftfreq(count, 1 / sample_rate); amplitude = np.abs(np.fft.rfft(values)) / count
+    frequency = np.fft.rfftfreq(count, 1 / sample_rate); amplitude = 2 * np.abs(np.fft.rfft(values)) / count
     fig, ax = plt.subplots(figsize=(10, 2.8)); ax.plot(frequency, amplitude, lw=.7)
     ax.set(xlabel="Frequency (Hz)", ylabel="Amplitude", title="FFT magnitude"); fig.tight_layout(); return fig
 
 def figure_spec(spec):
     fig, ax = plt.subplots(figsize=(10, 3)); image = ax.imshow(spec, origin="lower", aspect="auto", cmap="magma")
-    ax.set(xlabel="Time frame", ylabel="Frequency bin", title="Log-magnitude spectrogram"); fig.colorbar(image, ax=ax); fig.tight_layout(); return fig
+    ax.set(xlabel="Time frame", ylabel="Frequency bin", title="Normalized log-magnitude spectrogram of the first window"); fig.colorbar(image, ax=ax); fig.tight_layout(); return fig
 
 def image_if_exists(path, caption):
     if path.exists(): st.image(str(path), caption=caption, use_container_width=True)
@@ -113,7 +113,8 @@ def prediction_tab():
                 model = load_model(model_name)
                 with torch.no_grad():
                     probabilities = torch.softmax(model(torch.from_numpy(specs[:, None, :, :])), dim=1).mean(0).numpy()
-                st.session_state["prediction"] = (sample_label, key, rate, signal, specs, probabilities, int(probabilities.argmax()))
+                # prepare() returns the signal at 12 kHz, so the plots must use that rate.
+                st.session_state["prediction"] = (sample_label, key, MODEL_RATE, signal, specs, probabilities, int(probabilities.argmax()))
         except Exception as error:
             st.error(str(error)); return
     result = st.session_state.get("prediction")
@@ -148,7 +149,7 @@ def comparison_tab():
     image_if_exists(ROOT / "results/figures/roc_curves.png", "ROC curves")
     table = ROOT / "results/tables/model_comparison.md"
     if table.exists(): st.markdown(table.read_text(encoding="utf-8"))
-    st.markdown("The comparison includes the verified 1D/2D CNN and augmentation/transfer-learning results documented by the experiment reports. The deployed inference checkpoint is the bundled 2D CNN.")
+    st.markdown("The table shows the three models trained with data augmentation. The prediction tab uses a different model: a 2D CNN trained without augmentation on the recordings at 1, 2 and 3 hp.")
 
 def about_tab():
     st.subheader("About and methodology")

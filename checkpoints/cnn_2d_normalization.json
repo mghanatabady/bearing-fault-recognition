@@ -1,0 +1,13 @@
+{
+  "checkpoint": "cnn_2d.pt",
+  "split": "test_0hp/refit",
+  "training_windows": 3527,
+  "waveform": {
+    "mean": 0.004772924792801499,
+    "std": 0.3248366826690188
+  },
+  "spectrogram": {
+    "mean": -5.771241789403326,
+    "std": 1.8621735506071273
+  }
+}

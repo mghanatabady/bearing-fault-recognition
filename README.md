@@ -12,6 +12,8 @@ The official proposal is [`Pattern_Recognition_Phase_II_Proposal_Final.pdf`](doc
 
 ## Front-end demonstration
 
+Live version: <https://bearing-fault-recognition.streamlit.app/>
+
 The project includes a four-tab, inference-only Streamlit research dashboard in `app.py`. It automatically loads the verified bundled 2D CNN checkpoint, includes a CWRU sample, accepts custom `.mat` files, displays waveform, FFT and spectrogram views, and exposes committed performance, comparison and methodology artifacts. It does not retrain models or modify the dataset. Other architectures remain in the experiment artifacts but are not exposed without matching verified deployment checkpoints.
 
 Install the requirements and launch it from the project root:
@@ -21,7 +23,7 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The interface supports the 1D CNN, 2D CNN and ResNet-18 checkpoints. A default 2D CNN checkpoint and a small example recording are bundled for demonstration; upload another compatible `.pt` checkpoint through the sidebar to override it. The app uses the project's saved refit normalization when `data/processed/normalization.json` is available. This is a research demonstration, not a certified diagnostic system.
+The prediction tab uses one 2D CNN from the primary experiment (seed 42). It was trained without augmentation on the recordings at 1, 2 and 3 hp. `checkpoints/cnn_2d_normalization.json` holds the mean and standard deviation of its training windows. The example recording is `IR007_0.mat`, an inner-race fault at 0 hp, a load the model did not see during training. For the recordings of this project, choose 48,000 Hz for the four normal files and 12,000 Hz for the fault files. This is a research demonstration, not a certified diagnostic system.
 
 ## Dataset and features
 
