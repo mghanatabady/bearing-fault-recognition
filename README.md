@@ -4,6 +4,19 @@ This project compares a 1D CNN on vibration waveforms with a 2D CNN on log-magni
 
 [Final results](results/final_summary.md) · [Figure and table index](results/academic_assets.md) · [Report and presentation outlines](results/academic_outlines.md)
 
+## Front-end demonstration
+
+The project includes an inference-only Streamlit web interface in `app.py`. It accepts a CWRU `.mat` vibration file, displays the waveform and spectrogram, loads a compatible trained checkpoint, and reports the predicted class and class probabilities. It does not retrain models or modify the dataset.
+
+Install the requirements and launch it from the project root:
+
+```powershell
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+The interface supports the 1D CNN, 2D CNN and ResNet-18 checkpoints. A default 2D CNN checkpoint and a small example recording are bundled for demonstration; upload another compatible `.pt` checkpoint through the sidebar to override it. The app uses the project's saved refit normalization when `data/processed/normalization.json` is available. This is a research demonstration, not a certified diagnostic system.
+
 ## Dataset and features
 
 The [recording manifest](data/recording_manifest.csv) identifies 40 drive-end signals at 0, 1, 2 and 3 hp. Each load has one normal recording and three recordings apiece for inner-race, ball and outer-race faults. Fault diameters are 0.007, 0.014 and 0.021 inches. The outer-race faults are at the 6 o'clock position. The four normal files were acquired at 48 kHz and the 36 fault files at 12 kHz. The primary pipeline resamples the normal signals to 12 kHz using polyphase anti-aliasing. `Normal_2.mat` uses `X099_DE_time`. [CWRU normal data](https://engineering.case.edu/bearingdatacenter/normal-baseline-data) · [CWRU 12 kHz drive-end data](https://engineering.case.edu/bearingdatacenter/12k-drive-end-bearing-fault-data) · [Smith and Randall benchmark, Table A1](https://doi.org/10.1016/j.ymssp.2015.04.021)
