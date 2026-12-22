@@ -15,7 +15,7 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The interface supports the 1D CNN, 2D CNN and ResNet-18 checkpoints. Because trained checkpoints are large and remain in the local run archive, upload the required `.pt` checkpoint through the sidebar. The app uses the project's saved refit normalization when `data/processed/normalization.json` is available. This is a research demonstration, not a certified diagnostic system.
+The interface supports the 1D CNN, 2D CNN and ResNet-18 checkpoints. A default 2D CNN checkpoint and a small example recording are bundled for demonstration; upload another compatible `.pt` checkpoint through the sidebar to override it. The app uses the project's saved refit normalization when `data/processed/normalization.json` is available. This is a research demonstration, not a certified diagnostic system.
 
 ## Dataset and features
 

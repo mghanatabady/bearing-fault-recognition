@@ -63,7 +63,9 @@ def make_model(name):
     return ResNet18Transfer(pretrained=False)
 
 
-def read_checkpoint(model, uploaded):
+def read_checkpoint(model, uploaded, use_bundled):
+    if uploaded is None and not use_bundled:
+        return False
     if uploaded is None:
         path = CHECKPOINTS / "cnn_2d.pt"
         if not path.exists():
@@ -125,15 +127,16 @@ st.pyplot(plot_signal(signal, sample_rate), clear_figure=True)
 st.caption(f"Variable: `{key}` · Samples: {len(signal):,} · Windows: {len(waves):,}")
 st.pyplot(plot_spectrogram(specs[0]), clear_figure=True)
 
-if checkpoint is None and not (CHECKPOINTS / "cnn_2d.pt").exists():
+use_bundled = checkpoint is None and model_name == "2D CNN" and (CHECKPOINTS / "cnn_2d.pt").exists()
+if checkpoint is None and not use_bundled:
     st.warning("Upload a compatible checkpoint to generate a prediction.")
-elif checkpoint is None:
+elif use_bundled:
     st.caption("Using the bundled 2D CNN checkpoint. Upload another checkpoint to override it.")
     st.stop()
 
 try:
     model = make_model(model_name)
-    read_checkpoint(model, checkpoint)
+    read_checkpoint(model, checkpoint, use_bundled)
     model.eval()
     features = torch.from_numpy(waves[:, None, :] if model_name == "1D CNN" else specs[:, None, :, :])
     with torch.no_grad():
