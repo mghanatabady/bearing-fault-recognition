@@ -2,7 +2,9 @@
 
 This project compares a 1D CNN on vibration waveforms with a 2D CNN on log-magnitude spectrograms for bearing fault recognition at unseen motor loads. The completed CWRU study contains **624 scheduled CUDA fits** across a four-class primary experiment and a three-class fault-only sensitivity experiment. Each experiment has 288 inner fits and 24 outer refits. Separate development and pilot-only fits are excluded from that count.
 
-[Final results](results/final_summary.md) · [Figure and table index](results/academic_assets.md) · [Report and presentation outlines](results/academic_outlines.md) · [Kaggle evaluation notebook](https://www.kaggle.com/code/mostafaghanat/bearing-fault-recognition-cnn-evaluation)
+[Final results](results/final_summary.md) · [Figure and table index](results/academic_assets.md) · [Report and presentation outlines](results/academic_outlines.md) · [Kaggle evaluation notebook](https://www.kaggle.com/code/mostafaghanat/bearing-fault-recognition-cnn-evaluation) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25534973)
+
+[![DOI](https://zenodo.org/badge/github/1501259278.svg)](https://doi.org/10.5281/zenodo.25534973)
 
 ## Final Phase II proposal
 
